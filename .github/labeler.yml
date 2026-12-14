@@ -1,0 +1,59 @@
+"area: format":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/parser/**"
+
+"area: narrative":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/narrative/**"
+          - "crates/common/**"
+          - "src/manuscript/**"
+
+"area: workspace":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/workspace/**"
+
+"area: rpc":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/rpc/**"
+
+"area: continuity":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/continuity/**"
+
+"area: search":
+  - changed-files:
+      - any-glob-to-any-file:
+          - "crates/search/**"
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.md"
+          - "docs/**"
+          - "assets/**"
+
+i18n:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.TR.md"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/**"
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/Cargo.toml"
+          - "Cargo.lock"
+
+rust:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.rs"
