@@ -433,9 +433,14 @@ pub struct CreateSeriesOutput {
     pub project_dir: String,
 }
 
+/// The folder under Documents that holds every series, one subfolder each.
+/// Lowercase like the project's other names (`mythoside-core`), so it reads
+/// the same in Finder, on case-sensitive Linux file systems and in paths.
+pub const LIBRARY_DIR_NAME: &str = "mythoside";
+
 /// Cross-platform "Documents" directory (`~/Documents` on macOS/Windows,
 /// XDG-aware on Linux via the `dirs` crate — not Tauri-specific, this crate
-/// has no Tauri dependency). New series live in a `MythosIDE/` subfolder
+/// has no Tauri dependency). New series live in a `mythoside/` subfolder
 /// there by default, named from a slug of the title, so nobody has to type
 /// or pick a filesystem path just to start writing — a relative path typed
 /// into a UI resolves against whatever directory the *process* happens to
@@ -461,7 +466,7 @@ pub fn create_series_in(
     // series with this name already exists" rather than picking a new name
     // out from under the user.
     let slug = slugify(&input.title);
-    let project_dir = base_dir.join("MythosIDE").join(&slug);
+    let project_dir = base_dir.join(LIBRARY_DIR_NAME).join(&slug);
     if project_dir.exists() {
         return Err(format!(
             "Bu isimle (\"{}\") bir seri zaten var",
@@ -508,7 +513,7 @@ pub struct ListSeriesOutput {
 /// Crate-visible for the same reason as `create_series_in`: a test must
 /// never scan (or write into) the developer's real `~/Documents`.
 pub fn list_series_in(base_dir: &Path) -> ListSeriesOutput {
-    let mythoside_dir = base_dir.join("MythosIDE");
+    let mythoside_dir = base_dir.join(LIBRARY_DIR_NAME);
     let mut series = Vec::new();
     let mut warnings = Vec::new();
 
@@ -1095,7 +1100,7 @@ mod tests {
         )
         .unwrap();
 
-        let broken_dir = dir.path().join("MythosIDE").join("broken-series");
+        let broken_dir = dir.path().join(LIBRARY_DIR_NAME).join("broken-series");
         fs::create_dir_all(&broken_dir).unwrap();
         fs::write(
             broken_dir.join("series.yaml"),
