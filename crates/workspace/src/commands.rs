@@ -1,4 +1,4 @@
-use mythoside_common::{now_iso8601, slugify};
+use mythoside_common::{is_windows_reserved_name, join_slug, now_iso8601, slugify};
 use mythoside_narrative::{Book, Chapter, Character, Location, Note, NoteType, Series};
 use mythoside_parser as format;
 use serde::{Deserialize, Serialize};
@@ -41,7 +41,7 @@ pub fn create_character(input: CreateCharacterInput) -> Result<Character, String
     fs::create_dir_all(&characters_dir).map_err(|e| e.to_string())?;
 
     // Short id suffix keeps filenames unique even if two characters share a name.
-    let slug = format!("{}-{}", slugify(&input.name), &id[..8]);
+    let slug = join_slug(&[&slugify(&input.name), &id[..8]]);
     let file_path = characters_dir.join(format!("{slug}.md"));
     let contents = format::serialize_character(&character)?;
     fs::write(&file_path, contents).map_err(|e| e.to_string())?;
@@ -249,7 +249,7 @@ pub fn create_location(input: CreateLocationInput) -> Result<Location, String> {
     fs::create_dir_all(&locations_dir).map_err(|e| e.to_string())?;
 
     // Short id suffix keeps filenames unique even if two locations share a name.
-    let slug = format!("{}-{}", slugify(&input.name), &id[..8]);
+    let slug = join_slug(&[&slugify(&input.name), &id[..8]]);
     let file_path = locations_dir.join(format!("{slug}.md"));
     let contents = format::serialize_location(&location)?;
     fs::write(&file_path, contents).map_err(|e| e.to_string())?;
@@ -351,7 +351,7 @@ pub fn create_note(input: CreateNoteInput) -> Result<Note, String> {
     fs::create_dir_all(&notes_dir).map_err(|e| e.to_string())?;
 
     // Short id suffix keeps filenames unique even if two notes share a title.
-    let slug = format!("{}-{}", slugify(&input.title), &id[..8]);
+    let slug = join_slug(&[&slugify(&input.title), &id[..8]]);
     let file_path = notes_dir.join(format!("{slug}.md"));
     let contents = format::serialize_note(&note)?;
     fs::write(&file_path, contents).map_err(|e| e.to_string())?;
@@ -465,8 +465,10 @@ pub fn create_series_in(
     // different folders. If the slug's already taken, that's treated as "a
     // series with this name already exists" rather than picking a new name
     // out from under the user.
-    let slug = slugify(&input.title);
-    let project_dir = base_dir.join(LIBRARY_DIR_NAME).join(&slug);
+    let id = Uuid::new_v4().to_string();
+    let project_dir = base_dir
+        .join(LIBRARY_DIR_NAME)
+        .join(series_folder_name(&input.title, &id));
     if project_dir.exists() {
         return Err(format!(
             "Bu isimle (\"{}\") bir seri zaten var",
@@ -475,7 +477,7 @@ pub fn create_series_in(
     }
 
     let series = Series {
-        id: Uuid::new_v4().to_string(),
+        id,
         title: input.title,
         description: input.description,
         created_at: now_iso8601(),
@@ -493,6 +495,24 @@ pub fn create_series_in(
         series,
         project_dir: project_dir.to_string_lossy().into_owned(),
     })
+}
+
+/// The series' folder name under the library: the title's slug, so it reads
+/// like the title in Finder or Explorer. Two cases fall back to
+/// `series-<first 8 chars of the id>` instead:
+///
+/// - The slug is empty (a title in a script `slugify` can't spell in ASCII,
+///   or only punctuation). Joining an empty name would point at the library
+///   folder itself and write `series.yaml` straight into it, where
+///   `list_series` never finds it.
+/// - The slug is a name Windows refuses for a folder (`con`, `nul`, …).
+fn series_folder_name(title: &str, id: &str) -> String {
+    let slug = slugify(title);
+    if slug.is_empty() || is_windows_reserved_name(&slug) {
+        join_slug(&["series", &id[..8]])
+    } else {
+        slug
+    }
 }
 
 pub fn create_series(input: CreateSeriesInput) -> Result<CreateSeriesOutput, String> {
@@ -659,7 +679,7 @@ pub fn create_book(input: CreateBookInput) -> Result<BookHandle, String> {
     let order = next_book_order(project_dir);
 
     // Short id suffix keeps folder names unique even if two books share a title.
-    let slug = format!("{}-{}", slugify(&input.title), &id[..8]);
+    let slug = join_slug(&[&slugify(&input.title), &id[..8]]);
     let book_dir = project_dir.join(&slug);
 
     let book = Book {
@@ -826,9 +846,9 @@ pub fn create_chapter(input: CreateChapterInput) -> Result<ChapterHandle, String
         .unwrap_or(0)
         + 1;
 
-    let slug = slugify(&input.title);
+    let file_stem = join_slug(&[&order.to_string(), &slugify(&input.title)]);
     let chapters_dir = Path::new(&input.book_dir).join("chapters");
-    let file_path = chapters_dir.join(format!("{order}-{slug}.md"));
+    let file_path = chapters_dir.join(format!("{file_stem}.md"));
 
     let chapter = Chapter {
         id: Uuid::new_v4().to_string(),
@@ -965,6 +985,25 @@ mod tests {
     }
 
     #[test]
+    fn series_folder_name_keeps_turkish_titles_readable() {
+        let id = "1a2b3c4d-0000-0000-0000-000000000000";
+        assert_eq!(series_folder_name("Şehir", id), "sehir");
+        assert_eq!(
+            series_folder_name("Babaların Günahları", id),
+            "babalarin-gunahlari"
+        );
+        assert_eq!(series_folder_name("İstanbul", id), "istanbul");
+    }
+
+    #[test]
+    fn series_folder_name_falls_back_to_the_id_when_the_slug_is_unusable() {
+        let id = "1a2b3c4d-0000-0000-0000-000000000000";
+        assert_eq!(series_folder_name("日本", id), "series-1a2b3c4d");
+        assert_eq!(series_folder_name("?!", id), "series-1a2b3c4d");
+        assert_eq!(series_folder_name("CON", id), "series-1a2b3c4d");
+    }
+
+    #[test]
     fn creates_a_character_file_on_disk() {
         let dir = tempfile::tempdir().unwrap();
         let input = CreateCharacterInput {
@@ -1009,6 +1048,47 @@ mod tests {
         let written =
             fs::read_to_string(Path::new(&output.project_dir).join("series.yaml")).unwrap();
         assert_eq!(format::parse_series(&written).unwrap(), output.series);
+    }
+
+    #[test]
+    fn creates_a_turkish_titled_series_without_losing_letters() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = create_series_in(
+            dir.path(),
+            CreateSeriesInput {
+                title: "Şehir".into(),
+                description: "".into(),
+            },
+        )
+        .expect("should create the series");
+
+        assert_eq!(Path::new(&output.project_dir).file_name().unwrap(), "sehir");
+        assert_eq!(output.series.title, "Şehir");
+    }
+
+    #[test]
+    fn a_title_with_no_ascii_spelling_gets_its_own_folder_not_the_library_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let output = create_series_in(
+            dir.path(),
+            CreateSeriesInput {
+                title: "日本".into(),
+                description: "".into(),
+            },
+        )
+        .expect("should create the series");
+
+        let library = dir.path().join(LIBRARY_DIR_NAME);
+        assert!(!library.join("series.yaml").exists());
+        assert_eq!(Path::new(&output.project_dir).parent().unwrap(), library);
+        assert_eq!(
+            Path::new(&output.project_dir).file_name().unwrap(),
+            format!("series-{}", &output.series.id[..8]).as_str()
+        );
+
+        let listed = list_series_in(dir.path());
+        assert_eq!(listed.series.len(), 1);
+        assert_eq!(listed.series[0].series, output.series);
     }
 
     #[test]
@@ -1715,6 +1795,25 @@ mod tests {
 
         let written = fs::read_to_string(&handle.chapter_path).unwrap();
         assert_eq!(format::parse_chapter(&written).unwrap(), handle.chapter);
+    }
+
+    #[test]
+    fn chapter_file_names_keep_turkish_titles_and_survive_empty_slugs() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = |title: &str| CreateChapterInput {
+            book_dir: dir.path().to_string_lossy().into_owned(),
+            book_id: "book-1".into(),
+            title: title.into(),
+            tags: vec![],
+            characters: vec![],
+            content: "".into(),
+        };
+
+        let first = create_chapter(input("Önsöz")).unwrap();
+        let second = create_chapter(input("…")).unwrap();
+
+        assert!(first.chapter_path.ends_with("1-onsoz.md"));
+        assert!(second.chapter_path.ends_with("2.md"));
     }
 
     #[test]

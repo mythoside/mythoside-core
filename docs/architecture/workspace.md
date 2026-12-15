@@ -10,7 +10,7 @@ This document provides a detailed specification for every crate in the `mythosid
 Provides shared utility functions and stateless helpers used across the core backend.
 
 ### Responsibilities
-- String slugification (`slugify`).
+- File and folder names from titles (`slugify`, `join_slug`, `is_windows_reserved_name`): ASCII-only, with Turkish and other accented Latin letters transliterated (`Şehir` -> `sehir`).
 - ISO-8601 / RFC-3339 timestamp generation (`now_iso8601`).
 
 ### What DOES Belong Here
@@ -27,10 +27,13 @@ Provides shared utility functions and stateless helpers used across the core bac
 
 ### Public API
 - `pub fn now_iso8601() -> String`
-- `pub fn slugify(input: &str) -> String`
+- `pub fn slugify(input: &str) -> String` (may return an empty string for titles with no Latin spelling)
+- `pub fn join_slug(parts: &[&str]) -> String`
+- `pub fn is_windows_reserved_name(slug: &str) -> bool`
+- `pub const MAX_SLUG_LEN: usize`
 
 ### Internal API
-- Standard unit tests in `lib.rs`.
+- `slug.rs` (std-only) with its unit tests; timestamp helpers in `lib.rs`.
 
 ### Future Evolution
 Will remain a small utility crate. If shared primitive types or error wrappers emerge, they may reside here if they have no domain dependencies.
